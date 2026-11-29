@@ -1,98 +1,391 @@
-# Quantum-Classical Hybrid Portfolio Engine 
+# Evidence-Grounded-Portfolio-Optimizer
 
-Turns the IIIT-Nagpur internship engine (Harris Hawks + Qiskit quantum-random
-search + FinBERT sentiment guardrail + Finnhub live data) into a real app on
-your phone.
 
-## How it fits together
+A broker-style portfolio research application for U.S. equities. The system combines market data, financial-news sentiment analysis, and the classical Harris Hawks Optimization algorithm to produce allocation weights, position caps, Sharpe-ratio results, and a readable portfolio briefing.
 
-This is a direct port of your `HHO.ipynb` pipeline into a server + app —
-same functions, same logic, no placeholder stand-ins:
+> **Educational disclaimer:** This project is for research and educational purposes only. It does not provide financial advice, investment recommendations, or guaranteed returns.
 
-- **market_data.py** — `yfinance` price history → expected returns (mu) / covariance (Sigma). No API key needed.
-- **news.py** — async RSS pull per ticker from Yahoo Finance feeds (your cells 3-4).
-- **sentiment.py** — FinBERT scoring (loads your fine-tuned checkpoint if present, else base `ProsusAI/finbert`).
-- **quantum_layer.py** — `quantum_levy_step`: Hadamard-superposes qubits, measures, maps to a ±scale step (cell 16).
-- **harris_hawks.py** — `sharpe_fitness` + `run_hho`, exact port of cells 18-19, including the sentiment-driven upper-bound guardrail.
-- **briefing.py** — optional Qwen2.5-3B plain-English summary (cells 27-28). Off by default — see caveats below.
-- **main.py** — FastAPI endpoint wiring it all together.
-- **ios-app/** — SwiftUI app. Thin client. Hits your laptop's IP, shows results.
-- **.github/workflows/build-ipa.yml** — builds an **unsigned** `.ipa` on a free
-  GitHub-hosted Mac runner. Sideloadly re-signs it at install time with your
-  Apple ID, so no certificates or Apple Developer account needed in CI.
+## Overview
 
-## Step 1 — Push this to a GitHub repo
+The application transforms a portfolio-optimization workflow into a full-stack web application:
 
-```bash
-cd quantum-portfolio-app
-git init
-git add .
-git commit -m "Initial commit"
-gh repo create quantum-portfolio-app --public --source=. --push
-# or manually: create repo on github.com, then git remote add origin <url> && git push
+```
+User selects U.S. companies
+        ↓
+Company search resolves names to ticker symbols
+        ↓
+Market prices and financial-news headlines are collected
+        ↓
+FinBERT scores financial sentiment
+        ↓
+Harris Hawks Optimization calculates classical portfolio weights
+        ↓
+The dashboard displays allocations, sentiment, caps, and briefing
 ```
 
-## Step 2 — Trigger the build
+The current version is intentionally **classical**. It does not use quantum computing, Qiskit, QAOA, or quantum-random search. Retrieval-augmented generation (RAG) is planned as a future enhancement and is not part of the current implementation.
 
-Go to your repo → **Actions** tab → "Build iOS IPA" → **Run workflow**.
-Takes ~3-5 min. Download the `PortfolioApp-ipa` artifact when it's done —
-that's your `.ipa` file.
+## Main features
 
-## Step 3 — Run the backend on your laptop
+- Classical Harris Hawks portfolio optimization
+
+- FinBERT-based financial sentiment scoring
+
+- U.S. company-name and ticker search
+
+- Market-price and financial-news collection
+
+- Expected-return and covariance-based portfolio analysis
+
+- Sentiment-aware allocation guardrails and position caps
+
+- Sharpe-ratio reporting
+
+- Portfolio briefing generated from calculated results
+
+- Dark broker-style research-terminal interface
+
+- Responsive layout for desktop and mobile browsers
+
+- Public-demo rate limiting
+
+- Market-data, news, and company-search caching
+
+- FastAPI health endpoint
+
+- Docker Compose deployment
+
+- Caddy gateway for public HTTP traffic
+
+- Optional SwiftUI client foundation for future native iOS development
+
+## Technology stack
+
+### Frontend
+
+- React
+
+- TypeScript
+
+- Vite
+
+- Tailwind CSS
+
+- Recharts
+
+- Responsive browser interface
+
+### Backend
+
+- Python
+
+- FastAPI
+
+- Uvicorn
+
+- NumPy
+
+- Pandas
+
+- yfinance
+
+- FinBERT through Hugging Face Transformers
+
+- Harris Hawks Optimization
+
+- Financial-news RSS feeds
+
+### Deployment
+
+- Docker
+
+- Docker Compose
+
+- Caddy
+
+- Ubuntu 24.04 on AWS EC2
+
+## Project structure
+
+```
+portfolio-optimizer/
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI routes and application startup
+│   │   ├── harris_hawks.py      # Classical portfolio optimizer
+│   │   ├── market_data.py       # Price history and market metrics
+│   │   ├── news.py              # Financial-news retrieval
+│   │   ├── sentiment.py          # FinBERT loading and scoring
+│   │   └── briefing.py           # Portfolio result summary
+│   ├── models/                   # Optional fine-tuned FinBERT files
+│   ├── requirements.txt
+│   └── Dockerfile
+├── frontend/
+│   ├── client/src/
+│   │   ├── pages/Home.tsx        # Main research workbench
+│   │   ├── lib/portfolioApi.ts   # Frontend API client
+│   │   └── components/           # Charts and reusable UI components
+│   └── Dockerfile
+├── ios/                          # SwiftUI client foundation
+├── docker-compose.yml
+├── Caddyfile
+└── README.md
+```
+
+The exact folders may vary slightly between the deployment bundle and the frontend-only repository, but the application follows this separation between UI, API, data processing, and deployment configuration.
+
+## API
+
+### Health check
+
+```
+GET /api/health
+```
+
+Example response:
+
+```json
+{
+  "ok": true,
+  "model_loaded": true,
+  "public_demo_safeguards": {
+    "rate_limit": "6 requests per 60 seconds per client",
+    "market_data_cache_ttl_seconds": 300,
+    "news_cache_ttl_seconds": 300,
+    "company_search_cache_ttl_seconds": 600
+  }
+}
+```
+
+### Optimize a portfolio
+
+```
+POST /api/portfolio/optimize
+Content-Type: application/json
+```
+
+Request:
+
+```json
+{
+  "tickers": ["AAPL", "MSFT", "NVDA"]
+}
+```
+
+Example response shape:
+
+```json
+{
+  "tickers": ["AAPL", "MSFT", "NVDA"],
+  "weights": {
+    "AAPL": 0.34,
+    "MSFT": 0.38,
+    "NVDA": 0.28
+  },
+  "sharpe": 1.42,
+  "sentiment": {
+    "AAPL": 0.21,
+    "MSFT": 0.17,
+    "NVDA": 0.08
+  },
+  "cap": {
+    "AAPL": 0.35,
+    "MSFT": 0.40,
+    "NVDA": 0.30
+  },
+  "briefing": "The portfolio balances expected return, volatility, sentiment, and position caps."
+}
+```
+
+The `use_quantum` request field has been removed. The optimizer now always uses the classical Harris Hawks implementation.
+
+## Run locally
+
+### Backend
 
 ```bash
 cd backend
-python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
+python -m venv .venv
+```
+
+On macOS or Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+On Windows PowerShell:
+
+```
+.venv\Scripts\Activate.ps1
+```
+
+Install dependencies and start FastAPI:
+
+```bash
 pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+If the project uses `main.py` directly rather than `app/main.py`, use:
+
+```bash
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-No API key needed — `yfinance` and the Yahoo RSS feeds are both free/keyless.
+### Frontend
 
-**Optional: use your fine-tuned FinBERT.** If you ran cell 9 in Colab and
-downloaded `finbert-finetuned-final.zip`, unzip it into `backend/finbert-finetuned-final/`
-and the server picks it up automatically. Otherwise it falls back to base
-`ProsusAI/finbert` so everything still runs.
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
 
-Find your laptop's local IP (`ipconfig` on Windows, look for IPv4).
-Put it in `ios-app/Sources/PortfolioApp/NetworkManager.swift` as `baseURL`,
-then re-run the GitHub Action (Step 2) to rebuild with that IP baked in.
+Set the backend address when required:
 
-## Step 4 — Sideload onto your phone, wired
+```bash
+VITE_API_BASE_URL=http://localhost:8000 pnpm dev
+```
 
-1. Install **Sideloadly** on Windows: https://sideloadly.io
-2. Plug your iPhone into your laptop via USB cable, trust the computer.
-3. Open Sideloadly, drag `PortfolioApp.ipa` in.
-4. Enter your Apple ID (free one is fine) when prompted — this is what signs
-   the app for your device.
-5. Hit Start. It installs directly over the wire.
-6. On the phone: **Settings → General → VPN & Device Management** → trust
-   your Apple ID's developer profile once, then open the app.
+The browser frontend must be able to reach the FastAPI server. Configure CORS appropriately for the local frontend origin.
 
-Note: a free Apple ID cert expires after 7 days — just re-run Sideloadly to
-reinstall. A $99/yr Apple Developer account gives you a 1-year cert instead.
+## Run with Docker Compose
 
-## Step 5 — Use it
+From the project root:
 
-Connect phone and laptop to the same WiFi (or USB-tether the phone's
-connection through the laptop). Open the app, type tickers, tap Optimize.
-It hits your local FastAPI server, which runs the real quantum circuit +
-Harris Hawks search + FinBERT sentiment, and returns portfolio weights.
+```bash
+docker compose up -d --build
+```
 
-## Notes / honest caveats
+Check the services:
 
-- The quantum "randomness" comes from measuring Hadamard-superposed qubits
-  on Qiskit Aer (simulator, not real quantum hardware) — matches your
-  notebook exactly, and matches what your resume describes.
-- FinBERT (~440MB) downloads on first backend request — expect a pause the
-  first time you hit "Optimize." The Qwen2.5-3B briefing model is much
-  bigger (~6GB) and slow on CPU — leave "Generate AI briefing" off unless
-  your laptop has a GPU or you don't mind waiting a couple minutes.
-- `run_hho` with `pop_size=25, max_iter=40` and quantum Levy steps calls the
-  quantum circuit simulator up to 1,000 times per optimization run — on a
-  laptop CPU this can take 10-30+ seconds. The app's request timeout is set
-  to 120s to accommodate this; if you hit timeouts, lower `max_iter` in the
-  request or in `main.py`'s defaults.
-- Yahoo's RSS endpoints occasionally rate-limit or return empty feeds for
-  low-volume tickers — `sentiment` will just come back as `0.0` (neutral)
-  for those, same as your notebook's fallback behavior.
+```bash
+docker compose ps
+docker compose logs --tail=100
+```
+
+Stop the services:
+
+```bash
+docker compose down
+```
+
+The intended production flow is:
+
+```
+Browser → Caddy → React frontend
+                   ↓
+                 FastAPI
+                   ↓
+        market data + news + FinBERT
+```
+
+## AWS EC2 deployment
+
+The application has been deployed to an Ubuntu EC2 instance using Docker Compose and Caddy.
+
+On the EC2 server:
+
+```bash
+cd ~/portfolio-optimizer-deployment
+sudo docker compose up -d --build
+sudo docker compose ps
+```
+
+Verify the API through the gateway:
+
+```bash
+curl -i http://localhost/api/health
+```
+
+The security group should normally allow:
+
+| Port | Source | Purpose |
+| --- | --- | --- |
+| 22 | Your IP only | SSH administration |
+| 80 | Anywhere | Public HTTP access |
+| 443 | Anywhere | HTTPS after a domain is configured |
+
+Do not expose the internal frontend or FastAPI ports publicly when Caddy is handling the gateway.
+
+## Classical optimization model
+
+The allocation engine uses a classical population-based search process. Candidate portfolios are evaluated using a fitness function based on portfolio performance and risk, including:
+
+- Expected returns
+
+- Covariance and volatility
+
+- Sharpe ratio
+
+- Portfolio-weight constraints
+
+- Per-position allocation caps
+
+- Financial sentiment guardrails
+
+FinBERT is used as a signal layer. It does not replace the optimizer and it does not independently decide the final portfolio weights.
+
+## Rate limiting and caching
+
+The public demonstration includes safeguards to reduce accidental overload:
+
+- Six optimization requests per minute per client
+
+- Market-data cache duration: five minutes
+
+- News cache duration: five minutes
+
+- Company-search cache duration: ten minutes
+
+The frontend displays a cooldown message when the API returns HTTP `429`.
+
+## Current scope
+
+Included now:
+
+- Classical portfolio optimization
+
+- Market and news signals
+
+- FinBERT sentiment
+
+- Company search
+
+- Responsive dashboard
+
+- Dockerized deployment
+
+- EC2 hosting
+
+Deferred for a later phase:
+
+- Retrieval-augmented generation (RAG)
+
+- SEC filing ingestion and vector search
+
+- User login and saved portfolios
+
+- Custom domain and HTTPS
+
+- Automated CI/CD through Jenkins or GitHub Actions
+
+- Production native iOS distribution
+
+## Future RAG phase
+
+RAG will be added later as an evidence and explanation layer. It should retrieve relevant financial filings, earnings documents, and news passages without replacing the classical optimizer:
+
+```
+RAG              → retrieves supporting financial evidence
+FinBERT          → scores financial sentiment
+Harris Hawks     → calculates portfolio allocations
+```
+
+## Resume description
+
+> Built a full-stack classical portfolio research platform using FastAPI, React, yfinance, FinBERT sentiment analysis, and Harris Hawks Optimization to generate explainable U.S. equity allocations under risk and position-cap constraints; containerized and deployed the application on AWS EC2 with Docker Compose and Caddy.
+
+## Disclaimer
+
+This software is an educational and research project. Portfolio outputs are algorithmic demonstrations and should not be treated as financial advice or a recommendation to buy or sell securities.
